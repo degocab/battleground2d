@@ -80,7 +80,7 @@ public partial class AICommandDecisionSystem : SystemBase
                         if (formationOrders.HasComponent(formation))
                         {
                             formationOrders[formation] = advanceOrder;
-                            Debug.Log($"Command {command.CommandID}: {formation} -> {advanceOrder.CurrentOrder}");
+                            //Debug.Log($"Command {command.CommandID}: {formation} -> {advanceOrder.CurrentOrder}");
                         }
                     }
 
@@ -150,12 +150,12 @@ public partial class AICommandDecisionSystem : SystemBase
 
                     bool createdDecision = TryCreateDecision(command, knownFormation, ownedFormations, knownFormations, ref decisions, out AICommandDecision decision);
 
-                    Debug.Log(
-                        $"AI Command{commanderEntity} " +
-                        $"owned={ownedFormations.Length} " +
-                        $"known={knownFormations.Length} " +
-                        $"pressure={awareness.Pressure} " +
-                        $"decision={createdDecision}");
+                    //Debug.Log(
+                    //    $"AI Command{commanderEntity} " +
+                    //    $"owned={ownedFormations.Length} " +
+                    //    $"known={knownFormations.Length} " +
+                    //    $"pressure={awareness.Pressure} " +
+                    //    $"decision={createdDecision}");
 
                     decisionState.HasPendingDecision = createdDecision;
                     if (createdDecision)
@@ -218,10 +218,10 @@ public partial class AICommandDecisionSystem : SystemBase
 
         if (executed)
         {
-            Debug.Log(
-                $"AI issued {decisionState.PendingDecision.Type} " +
-                $"to formation " +
-                $"{decisionState.PendingDecision.OrderedFormation}.");
+            //Debug.Log(
+            //    $"AI issued {decisionState.PendingDecision.Type} " +
+            //    $"to formation " +
+            //    $"{decisionState.PendingDecision.OrderedFormation}.");
             decisionState.HasActiveDecision = true;
             decisionState.ActiveDecision = decisionState.PendingDecision;
             decisionState.DecisionTimeOut = now + 15f;
@@ -265,7 +265,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 if (TryGetKnownFormation(decisionState.ActiveDecision.OrderedFormation, knownFormations, out CommandKnownFormation activeFormation2))
                 {
                     OrderData defendOrder = OrderFactory.CreateDefendOrder(new float3(GetKnownPosition(activeFormation2), 0));
@@ -315,7 +315,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 ClearActiveDecision(ref decisionState, now);
                 return;
             }
@@ -373,7 +373,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 ClearActiveDecision(ref decisionState, now);
                 return;
             }
@@ -433,11 +433,11 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
 
         formationOrders[pendingDecision.OrderedFormation] = order;
-        Debug.Log(
-            $"AI issued {pendingDecision.Type} to " +
-            $"{pendingDecision.OrderedFormation}, " +
-            $"destination={pendingDecision.TargetPosition}, " +
-            $"relatedFormation={pendingDecision.RelatedFormation}.");
+        //Debug.Log(
+        //    $"AI issued {pendingDecision.Type} to " +
+        //    $"{pendingDecision.OrderedFormation}, " +
+        //    $"destination={pendingDecision.TargetPosition}, " +
+        //    $"relatedFormation={pendingDecision.RelatedFormation}.");
 
         return true;
     }
@@ -994,6 +994,7 @@ public struct AICommandDecisionState : IBufferElementData
 
 
 [UpdateInGroup(typeof(SimulationSystemGroup))]
+[UpdateAfter(typeof(CommandAwarenessSystem))]
 [UpdateBefore(typeof(AICommandDecisionSystem))]
 public partial class AIArmyCommanderSystem : SystemBase
 {
@@ -1021,6 +1022,19 @@ public partial class AIArmyCommanderSystem : SystemBase
             return;
 
         nextArmyEvaluationTime = now + ArmyEvaluationInterval;
+        const float minimumConfidence = 0.35f;
+
+        Entities
+            .WithName("ReadCommandReports")
+            .WithAll<CommanderComponent>()
+            .WithNone<PlayerInputComponent>()
+            .ForEach((in CommandComponent command, in CommandAwareness awareness) =>
+            {
+                Debug.Log(
+                    $"Command {command.CommandID}: " +
+                    $"pressure={awareness.Pressure}, " +
+                    $"known enemies={awareness.EnemyFormationCount}");
+            }).WithoutBurst().Run();
 
         ComponentDataFromEntity<FormationGroupComponent> formationGroups =
 GetComponentDataFromEntity<FormationGroupComponent>(true);
@@ -1049,23 +1063,19 @@ GetComponentDataFromEntity<FormationGroupComponent>(true);
                     commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
                     leftCommandInitDecision = true;
                 }
-                Debug.Log($"ownedFormationGroups.Length: {ownedFormationGroups.Length}");
 
                 for (int i = 0; i < ownedFormationGroups.Length; i++)
                 {
                     var group = ownedFormationGroups[i];
-                    Debug.Log($"{group.Value}");
 
                     if (group.Value != Entity.Null && formationGroups.HasComponent(group.Value))
                     {
                         var formationGroup = formationGroups[group.Value];
-                        Debug.Log($"FormationStatus: {formationGroup.FormationGroupStatus.ToString()}");
                         if (formationGroup.FormationGroupStatus == FormationStatusEnum.Engaged)
                         {
                             leftIsEngaged = true;
                             if (double.IsPositiveInfinity(rightAdvanceAt))
                                 rightAdvanceAt = now + 2.0;
-                            Debug.Log("Left is engaged!");
                             break;
                         }
                     }
@@ -1076,10 +1086,8 @@ GetComponentDataFromEntity<FormationGroupComponent>(true);
             {
                 //check for engaged formations
                 //right command marches after first command engages
-                Debug.Log("Right command");
                 if (!rightCommandInitDecision)
                 {
-                    Debug.Log("Right command no decision yet");
 
                     //if (lastCommandTime > 10f)
                     //{
@@ -1088,8 +1096,6 @@ GetComponentDataFromEntity<FormationGroupComponent>(true);
                     //}
                     if (leftIsEngaged && lastCommandTime > rightAdvanceAt)
                     {
-                        Debug.Log("Left is engaged, right moves");
-
                         commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
                         rightCommandInitDecision = true;
                     }

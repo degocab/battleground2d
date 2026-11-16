@@ -86,7 +86,7 @@ public class UnitFactory
             Debug.Log("null group entity ref");
         }
 
-        var unit = CreateUnitBase(position, unitType, rank, unitDirection, 100f);//, formationID, formationOffset);
+        var unit = CreateUnitBase(position, unitType, rank, unitDirection, 20f);//, formationID, formationOffset);
         entityManager.AddComponentData(unit, new FormationComponent
         {
             FormationID = formationID,

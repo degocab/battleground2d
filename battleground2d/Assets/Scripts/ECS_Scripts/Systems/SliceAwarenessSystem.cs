@@ -321,15 +321,12 @@ public partial class FormationCaptainReportSystem : SystemBase
                     }
                 }
 
-                float finalControl = controlSum;/// sliceCount;//> 0f ? controlSum / weightSum : 0f;
-                //FormationCaptainState state = captain.State;
-                //var intensityAvg = intensitySum / sliceCount;
-                //state = FormatControlEnum(finalControl, intensityAvg, captain.SliceCount);
-
+                float finalControl = sliceCount > 0 ? controlSum / sliceCount : 0f;
                 float intensityAvg = sliceCount > 0 ? intensitySum / sliceCount : 0f;
 
+
                 FormationCaptainState state = CaptainStateFactory.DetermineState(
-                    finalControl, intensityAvg, captain.Morale, group.AliveUnitCount);
+                    finalControl, intensityAvg, captain.Morale, group.AliveUnitCount, group.InitialUnitCount);
 
 
                 captain.FormationPosition = (aMin + aMax) * 0.5f;
@@ -344,35 +341,5 @@ public partial class FormationCaptainReportSystem : SystemBase
         }
 
 
-    }
-    private static FormationCaptainState FormatControlEnum(
-        float control,
-        float intensityAvg,
-        int sliceCount)
-    {
-        if (sliceCount == 0)
-            return FormationCaptainState.Unknown;
-
-        // quiet / no meaningful engagement
-        if (intensityAvg < 0.02f)
-            return FormationCaptainState.Idle;
-
-        if (control >= 0.60f)
-            return FormationCaptainState.Winning;
-
-        if (control >= 0.20f)
-            return FormationCaptainState.SlightEdge;
-
-        if (control > -0.20f)
-            return FormationCaptainState.Holding;
-
-        if (control > -0.60f)
-            return FormationCaptainState.Pressured;
-
-        // collapse only if actually hot AND losing badly
-        if (intensityAvg >= 0.15f)
-            return FormationCaptainState.Collapsing;
-
-        return FormationCaptainState.Pressured;
     }
 }

@@ -104,7 +104,7 @@ public partial class CommandAwarenessSystem : SystemBase
         var commandEntities = _commandQuery.ToEntityArray(Allocator.TempJob);
         var configs = _commandQuery.ToComponentDataArray<CommandAwarenessConfig>(Allocator.TempJob);
         var formationEntities = _formationQuery.ToEntityArray(Allocator.TempJob);
-        var formations = _formationQuery.ToComponentDataArray<FormationGroupComponent>(Allocator.TempJob);
+        var formationGroups = _formationQuery.ToComponentDataArray<FormationGroupComponent>(Allocator.TempJob);
         var sliceStates = SliceGridSystem.SliceStateMap.GetKeyValueArrays(Allocator.TempJob);
 
         for (int commandIndex = 0; commandIndex < commandEntities.Length; commandIndex++)
@@ -119,6 +119,7 @@ public partial class CommandAwarenessSystem : SystemBase
 
             DynamicBuffer<CommandKnownSlice> knownSlices = EntityManager.GetBuffer<CommandKnownSlice>(commandEntity);
             DynamicBuffer<CommandKnownFormation> knownFormations = EntityManager.GetBuffer<CommandKnownFormation>(commandEntity);
+            DynamicBuffer<OwnedFormationGroup> ownedFormations = EntityManager.GetBuffer<OwnedFormationGroup>(commandEntity);
 
             AgeSliceMemory(ref knownSlices, now, memoryDuration);
             AgeFormationMemory(ref knownFormations, now, memoryDuration);
@@ -147,7 +148,7 @@ public partial class CommandAwarenessSystem : SystemBase
 
             for (int i = 0; i < formationEntities.Length; i++)
             {
-                FormationGroupComponent group = formations[i];
+                FormationGroupComponent group = formationGroups[i];
                 float2 min = group.BoundsMin;
                 float2 max = group.BoundsMax;
                 if (max.x < min.x || max.y < min.y)
@@ -185,7 +186,7 @@ public partial class CommandAwarenessSystem : SystemBase
             }
 
             CommandAwareness awareness = EntityManager.GetComponentData<CommandAwareness>(commandEntity);
-            BuildSummary(ref awareness, knownSlices, knownFormations, command.FactionType, now);
+            BuildSummary(ref awareness, knownSlices, knownFormations, command.FactionType, now, ownedFormations);
             EntityManager.SetComponentData(commandEntity, awareness);
 
             // Keep the existing consumer-facing component synchronized during migration.
@@ -200,7 +201,7 @@ public partial class CommandAwarenessSystem : SystemBase
         }
 
         sliceStates.Dispose();
-        formations.Dispose();
+        formationGroups.Dispose();
         formationEntities.Dispose();
         configs.Dispose();
         commandEntities.Dispose();
@@ -271,7 +272,8 @@ public partial class CommandAwarenessSystem : SystemBase
         DynamicBuffer<CommandKnownSlice> slices,
         DynamicBuffer<CommandKnownFormation> formations,
         UnitType faction,
-        double now)
+        double now,
+        DynamicBuffer<OwnedFormationGroup> ownedFormations)
     {
         float weightedControl = 0f;
         float weightedMomentum = 0f;
@@ -307,16 +309,85 @@ public partial class CommandAwarenessSystem : SystemBase
         awareness.KnownSliceCount = slices.Length;
         awareness.FriendlyFormationCount = friendly;
         awareness.EnemyFormationCount = enemy;
-        awareness.Pressure = ClassifyPressure(awareness.Control, awareness.Intensity, awareness.Momentum);
+        awareness.Pressure = ClassifyPressure(awareness.Control, awareness.Intensity, awareness.Momentum, ownedFormations, formations);
         awareness.IntelVersion++;
         awareness.LastUpdatedTime = now;
     }
 
-    private static CommandPressureState ClassifyPressure(float control, float intensity, float momentum)
+    private static CommandPressureState ClassifyPressure(float control, float intensity, float momentum, DynamicBuffer<OwnedFormationGroup> ownedFormations, DynamicBuffer<CommandKnownFormation> formations)
     {
+
+
+
+        //get list of owned formationGroups and check if they are collapsing 
+        //caompare against count of ownedFOrmations
+        int ownedFormationCount = ownedFormations.Length;
+        int collapsingFormationCount = 0;
+        int brokenFormationCount = 0;
+        int pressuredFormationCount = 0;
+        int stableFormationCount = 0;
+        if (formations.Length > 0)
+        {
+            for (int i = 0; i < formations.Length; i++)
+            {
+                CommandKnownFormation report = formations[i];
+
+                if (report.HasCaptainReport == 0)
+                    continue;
+
+                bool isOwned = false;
+                for (int j = 0; j < ownedFormations.Length; j++)
+                {
+                    if (ownedFormations[j].Value == report.Formation)
+                    {
+                        isOwned = true;
+                        break;
+                    }
+                }
+                if (!isOwned)
+                    continue;
+
+                switch (report.CaptainState)
+                {
+                    case FormationCaptainState.Idle:
+                        break;
+                    case FormationCaptainState.Holding:
+                        stableFormationCount++;
+                        break;
+                    case FormationCaptainState.SlightEdge:
+                        break;
+                    case FormationCaptainState.Winning:
+                        break;
+                    case FormationCaptainState.Pressured:
+                        pressuredFormationCount++;
+                        break;
+                    case FormationCaptainState.Collapsing:
+                        collapsingFormationCount++;
+                        break;
+                    case FormationCaptainState.Broken:
+                        brokenFormationCount++;
+                        break;
+                    case FormationCaptainState.Unknown:
+                        break;
+                    default:
+                        break;
+                }
+
+            }
+        }
+        if (ownedFormationCount == 0)
+            return CommandPressureState.Unknown;
+
+        int halfRoundedUp = (ownedFormationCount + 1) / 2;
+
+        if(brokenFormationCount >= halfRoundedUp)
+            return CommandPressureState.Broken;
+        if (collapsingFormationCount + brokenFormationCount >= halfRoundedUp)
+            return CommandPressureState.Collapsing;
+
         if (intensity < 0.05f) return CommandPressureState.Stable;
-        if (control < -0.50f && intensity > 0.25f && momentum < 0f) return CommandPressureState.Broken;
-        if (control < -0.25f && intensity > 0.20f && momentum < 0f) return CommandPressureState.Collapsing;
+        //if (control < -0.50f && intensity > 0.25f && momentum < 0f) return CommandPressureState.Broken;
+        //if (control < -0.25f && intensity > 0.20f && momentum < 0f) return CommandPressureState.Collapsing;
         if (control < -0.10f && intensity > 0.15f) return CommandPressureState.Pressured;
         return CommandPressureState.Stable;
     }

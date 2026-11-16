@@ -9,29 +9,30 @@
             float control,
             float intensity,
             float morale,
-            int aliveUnits)
+            int aliveUnits,
+            int initialUnitCount)
         {
-            if (aliveUnits <= 0)
+
+        bool hasHeavyLosses = initialUnitCount > 0 &&
+    (float)aliveUnits / initialUnitCount <= 0.60f;
+        bool isAboutToBreak = initialUnitCount > 0 &&
+    (float)aliveUnits / initialUnitCount <= 0.15f;
+
+        if (isAboutToBreak)
             {
                 return FormationCaptainState.Broken;
             }
 
-            if (intensity <= 0.05f)
-            {
-                return FormationCaptainState.Idle;
-            }
+        //if (morale <= 0.15f)
+        //{
+        //    return FormationCaptainState.Broken;
+        //}
 
-            //if (morale <= 0.15f)
-            //{
-            //    return FormationCaptainState.Broken;
-            //}
 
-            if (control <= -0.75f)
-            {
-                return FormationCaptainState.Collapsing;
-            }
+        if (control <= -0.75f && hasHeavyLosses)
+            return FormationCaptainState.Collapsing;
 
-            if (control <= -0.25f)
+        if (control <= -0.25f)
             {
                 return FormationCaptainState.Pressured;
             }
@@ -46,6 +47,11 @@
                 return FormationCaptainState.SlightEdge;
             }
 
-            return FormationCaptainState.Holding;
+        if (intensity <= 0.05f)
+        {
+            return FormationCaptainState.Idle;
+        }
+
+        return FormationCaptainState.Holding;
         }
     }
