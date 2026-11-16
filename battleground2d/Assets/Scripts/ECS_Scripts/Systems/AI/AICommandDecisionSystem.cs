@@ -1086,7 +1086,7 @@ GetComponentDataFromEntity<FormationGroupComponent>(true);
                     //    commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
                     //    rightCommandInitDecision = true;
                     //}
-                    if (leftIsEngaged)
+                    if (leftIsEngaged && lastCommandTime > rightAdvanceAt)
                     {
                         Debug.Log("Left is engaged, right moves");
 

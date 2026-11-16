@@ -29,6 +29,7 @@ public class FormationCollisionSystem : SystemBase
         // Track which groups are colliding
         var groupCollisions = new NativeArray<bool>(groupEntities.Length, Allocator.TempJob);
         var newAnchorPositions = new NativeArray<float2>(groupEntities.Length, Allocator.TempJob);
+        var enemyContactPairs = new NativeQueue<int2>(Allocator.TempJob);
 
         // 2. BROAD-PHASE: Group vs Group AABB checks
         var collisionJob = new GroupCollisionJob
@@ -36,48 +37,44 @@ public class FormationCollisionSystem : SystemBase
             GroupEntities = groupEntities,
             GroupComponents = groupComponents,
             GroupCollisions = groupCollisions,
-            NewAnchorPositions = newAnchorPositions
+            NewAnchorPositions = newAnchorPositions,
+            EnemyContactPairs = enemyContactPairs.AsParallelWriter()
         };
         var collisionHandle = collisionJob.Schedule(groupEntities.Length, 64, Dependency);
         collisionHandle.Complete();
+
+
+        //check for colliding groups and update Status if enemies
+        var enemyContactMap = new NativeHashMap<Entity, bool>(math.max(1, groupEntities.Length), Allocator.Temp);
+        while (enemyContactPairs.TryDequeue(out int2 pair))
+        {
+            enemyContactMap.TryAdd(groupEntities[pair.x], true);
+            enemyContactMap.TryAdd(groupEntities[pair.y], true);
+        }
+        enemyContactPairs.Dispose();
 
         // Create lookup: Group Entity -> isColliding
         var groupCollisionMap = new NativeHashMap<Entity, bool>(groupEntities.Length, Allocator.Temp);
         for (int i = 0; i < groupEntities.Length; i++)
         {
             groupCollisionMap.TryAdd(groupEntities[i], groupCollisions[i]);
-
-            //// Debug visualization
-            //if (groupCollisions[i])
-            //{
-            //    DrawAABB(groupComponents[i].BoundsMin, groupComponents[i].BoundsMax, Color.red);
-            //}
-            //else
-            //{
-            //    DrawAABB(groupComponents[i].BoundsMin, groupComponents[i].BoundsMax, Color.green);
-            //}
-
-            //DrawAnchorPoint(groupComponents[i].AnchorPosition, Color.green, .25f);
         }
         var groupCommandMap = new NativeHashMap<Entity, OrderData>(groupEntities.Length, Allocator.Temp);
 
         Entities
             .WithReadOnly(groupCollisionMap)
+            .WithReadOnly(enemyContactMap)
             .ForEach((Entity entity, ref FormationGroupComponent formationGroup, ref OrderData order) => {
                 if (!groupCollisionMap.TryGetValue(entity, out var formationGroupIsColliding)) return;
                 bool isColliding = formationGroupIsColliding;
                 formationGroup.isColliding = isColliding;
+
+                if(formationGroup.FormationGroupStatus== FormationStatusEnum.Hold || formationGroup.FormationGroupStatus == FormationStatusEnum.Engaged)
+                {
+                    formationGroup.FormationGroupStatus = enemyContactMap.TryGetValue(entity, out _) ? FormationStatusEnum.Engaged : FormationStatusEnum.Hold;
+                }
+
                 groupCommandMap.TryAdd(entity, order);
-
-
-                //if (order.CurrentOrder == OrderType.MoveDirectionalRange)
-                //{
-                //    // If colliding, switch to MoveTo with current anchor as target
-                //    if (isColliding)
-                //    {
-                //        order.CurrentOrder = OrderType.Attack;
-                //    }
-                //}
 
             }).Run();
 
@@ -122,59 +119,12 @@ public class FormationCollisionSystem : SystemBase
                     formation.ColliderStatus = FormationColliderStatus.Group;
                 }
 
-                // Add physics collider if just switched to Individual
-                //if (newColliderStatus == FormationColliderStatus.Individual 
-                ////&& formation.PreviousColliderStatus != FormationColliderStatus.Individual
-                //)
-                //{
-                //    //Debug.Log("Adding collidable tag");
-                //    ecb.AddComponent<CollidableTag>(entity);
-                //    //ecb.AddComponent<CommandData>(entity);
-                //    formation.Status = FormationStatusEnum.Engaged;
-                //    var grpCommadn = groupCommandMap.TryGetValue(formation.FormationGroupEntity.Value, out var grpCommand);
-                //    command = grpCommand;
-                //}
-                //else
-                //{
-                //    ecb.RemoveComponent<CollidableTag>(entity);
-                //    //ecb.RemoveComponent<CommandData>(entity);
-                //    formation.Status = FormationStatusEnum.Hold;
-
-                //}
 
                 formation.PreviousColliderStatus = formation.ColliderStatus;
                 formation.ColliderStatus = newColliderStatus;
 
             }).Run();
 
-
-        // 4. After collision, update anchor positions for colliding groups
-        //Entities
-        //    .WithReadOnly(groupCollisionMap)
-        //    .ForEach((Entity entity, ref FormationGroupComponent formationGroup) => {
-        //        int idx = -1;
-        //        for (int i = 0; i < groupEntities.Length; i++)
-        //        {
-        //            if (groupEntities[i] == entity)
-        //            {
-        //                idx = i;
-        //                break;
-        //            }
-        //        }
-        //        if (idx >= 0 && groupCollisions[idx])
-        //        {
-        //            if (!formationGroup.AnchorLocked)
-        //            {
-        //                formationGroup.AnchorPosition = newAnchorPositions[idx];
-        //                formationGroup.AnchorLocked = true;
-        //            }
-        //        }
-        //        else
-        //        {
-        //            // If not colliding, unlock anchor so it can be updated again on next collision
-        //            formationGroup.AnchorLocked = false;
-        //        }
-        //    }).Run();
         Entities
   .WithReadOnly(groupCollisionMap)
   .ForEach((Entity entity, ref FormationGroupComponent formationGroup) =>
@@ -191,6 +141,7 @@ public class FormationCollisionSystem : SystemBase
         groupComponents.Dispose();
         groupCollisions.Dispose();
         groupCollisionMap.Dispose();
+        enemyContactMap.Dispose();
     }
 
     [BurstCompile]
@@ -200,6 +151,8 @@ public class FormationCollisionSystem : SystemBase
         [ReadOnly] public NativeArray<FormationGroupComponent> GroupComponents;
         public NativeArray<bool> GroupCollisions;
         public NativeArray<float2> NewAnchorPositions;
+
+        public NativeQueue<int2>.ParallelWriter EnemyContactPairs;
 
         public void Execute(int index)
         {
@@ -218,7 +171,12 @@ public class FormationCollisionSystem : SystemBase
                     isColliding = true;
                     GroupCollisions[j] = true; // Mark the other group as colliding too
                                                // Don't break - continue to find all collisions
-
+                    if (groupA.UnitType != groupB.UnitType &&
+                        groupA.AliveUnitCount > 0 &&
+                        groupB.AliveUnitCount > 0)
+                    {
+                        EnemyContactPairs.Enqueue(new int2(index, j));
+                    }
                     // Calculate radii for both formations
                     //float2 halfSizeA = (groupA.BoundsMax - groupA.BoundsMin) * 0.5f;
                     //float radiusA = math.min(halfSizeA.x, halfSizeA.y);

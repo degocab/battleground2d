@@ -139,7 +139,7 @@ in AnimationComponent myAnimation
         bool shouldQueue =
     group.FormationGroupStatus == FormationStatusEnum.Engaged ||
     group.CurrentOrder == OrderType.FindTarget || 
-    group.CurrentOrder == OrderType.Defend;
+    group.CurrentOrder == OrderType.Attack;
 
         if (!shouldQueue)
             return;

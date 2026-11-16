@@ -163,7 +163,7 @@ ComponentType.Exclude<CommanderComponent>());
                         //}
                         break;
                     case OrderType.Defend:
-                        formationGroup.FormationGroupStatus = FormationStatusEnum.Hold;
+                        //formationGroup.FormationGroupStatus = FormationStatusEnum.Hold;
                         //if (fms._groupAveragePositions.TryGetValue(formationGroup.FormationGroupEntity, out var currentAveragePos))
                         //{
                         //formationGroup.AnchorPosition = currentAveragePos;

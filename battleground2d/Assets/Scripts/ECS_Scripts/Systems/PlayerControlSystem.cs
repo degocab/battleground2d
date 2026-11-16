@@ -8,12 +8,33 @@ using Unity.Physics;
 using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using static UnityEngine.EventSystems.EventTrigger;
 
 [UpdateAfter(typeof(QuadrantSystem))]
 [UpdateBefore(typeof(ProcessOrderSystem))]
 public class PlayerControlSystem : SystemBase
 {
+
+    private struct PlayerFrameInput
+    {
+        public Vector2 MoveDirection;
+        public Vector3 MouseScreenPosition;
+        public bool LeftMousePressed;
+        public bool RightMousePressed;
+        public bool LeftMouseHeld;
+        public bool RightMouseHeld;
+        public bool ShiftHeld;
+        public bool OverviewPressed;
+        public bool MovePreviewHeld;
+        public bool MovePreviewReleased;
+        public int IssuedOrderIndex;
+
+        //Vector3 mousePosition = input.MouseScreenPosition;
+        //mousePosition.z = -Camera.main.transform.position.z;
+       public Vector3 WorldMousePos => Camera.main.ScreenToWorldPoint(MouseScreenPosition);
+       public float2 WorldMousePosFloat => new float2(WorldMousePos.x, WorldMousePos.y);
+    }
 
     private string lastOrderText = "";
     private float lastOrderTime = 0f;
@@ -60,23 +81,26 @@ public class PlayerControlSystem : SystemBase
         if (!HasSingleton<PlayerInputComponent>())
             return;
 
-        float moveX = 0f;
-        float moveY = 0f;
-        bool isRunnning = false;
+        PlayerFrameInput input = ReadInput();
 
-        if (Input.GetKey(KeyCode.W)) moveY = 1f;
-        if (Input.GetKey(KeyCode.S)) moveY = -1f;
-        if (Input.GetKey(KeyCode.A)) moveX = -1f;
-        if (Input.GetKey(KeyCode.D)) moveX = 1f;
-        if (Input.GetKey(KeyCode.LeftShift)) isRunnning = true;
+        float moveX = input.MoveDirection.x;// 0f;
+        float moveY = input.MoveDirection.y;//0f;
+        bool isRunnning = input.ShiftHeld;
+
+        //if (Input.GetKey(KeyCode.W)) moveY = 1f;
+        //if (Input.GetKey(KeyCode.S)) moveY = -1f;
+        //if (Input.GetKey(KeyCode.A)) moveX = -1f;
+        //if (Input.GetKey(KeyCode.D)) moveX = 1f;
+        //if (Input.GetKey(KeyCode.LeftShift)) isRunnning = true;
         UpdateCameraZoom();
         // Get mouse position for aiming
-        Vector3 mousePosition = Input.mousePosition;
-        mousePosition.z = -Camera.main.transform.position.z;
-        Vector3 worldMousePos = Camera.main.ScreenToWorldPoint(mousePosition);
-        float2 worldMousePosFloat = new float2(worldMousePos.x, worldMousePos.y);
+        //Vector3 mousePosition = input.MouseScreenPosition;
+        //mousePosition.z = -Camera.main.transform.position.z;
+        //Vector3 worldMousePos = Camera.main.ScreenToWorldPoint(mousePosition);
+        //float2 worldMousePosFloat = new float2(worldMousePos.x, worldMousePos.y);
 
-        if (overViewEnabled && Input.GetMouseButtonDown(0) && !Input.GetKey(KeyCode.Alpha5) && !Input.GetKeyUp(KeyCode.Alpha5))
+        //if (overViewEnabled && Input.GetMouseButtonDown(0) && !Input.GetKey(KeyCode.Alpha5) && !Input.GetKeyUp(KeyCode.Alpha5))
+        if (overViewEnabled && input.LeftMousePressed && !input.MovePreviewHeld && !input.MovePreviewReleased)
         {
             // Pick a formation group to select based on mouse position inside the group bounds or if overlapping, the closest unit in a group to then get the unit's group
             Entity picked = Entity.Null;
@@ -89,11 +113,11 @@ public class PlayerControlSystem : SystemBase
                 .ForEach((Entity entity, in FormationGroupComponent formationGroup) =>
                 {
                     // Check if mouse is inside the group's AABB
-                    if (formationGroup.AliveUnitCount <= 0 || !math.all(worldMousePosFloat >= formationGroup.BoundsMin) || !math.all(worldMousePosFloat <= formationGroup.BoundsMax))
+                    if (formationGroup.AliveUnitCount <= 0 || !math.all(input.WorldMousePosFloat >= formationGroup.BoundsMin) || !math.all(input.WorldMousePosFloat <= formationGroup.BoundsMax))
                         return;
 
                     // If not inside, check distance to the group's anchor position
-                    float distanceSq = math.distancesq(formationGroup.CurrentUnitAveragePosition, worldMousePosFloat);
+                    float distanceSq = math.distancesq(formationGroup.CurrentUnitAveragePosition, input.WorldMousePosFloat);
                     if (distanceSq < closestDistanceSq)
                     {
                         closestDistanceSq = distanceSq;
@@ -102,11 +126,11 @@ public class PlayerControlSystem : SystemBase
                 }).WithoutBurst().Run();
             selectedFormation = picked;
         }
-            float2 commanderPosition = float2.zero;
+        float2 commanderPosition = float2.zero;
         if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
         {
 
-            float2 aimDirection = worldMousePosFloat - commanderPosition;
+            float2 aimDirection = input.WorldMousePosFloat - commanderPosition;
             aimDirection = math.normalize(aimDirection);
 
             float2 moveDirection = new float2(moveX, moveY);
@@ -182,13 +206,13 @@ public class PlayerControlSystem : SystemBase
                 if (preview || issue)
                 {
                     //if(selectedFormation != Entity.Null)
-                    Preview(worldMousePosFloat, commanderTranslation, key, preview, issue, previewSlots);
+                    Preview(input.WorldMousePosFloat, commanderTranslation, key, preview, issue, previewSlots);
                     break;
                 }
             }
             if (selectedFormation != Entity.Null && !Input.GetKey(KeyCode.Alpha5))
             {
-                ShowSelected(worldMousePosFloat, commanderTranslation, 0, true, false, previewSlots);
+                ShowSelected(input.WorldMousePosFloat, commanderTranslation, 0, true, false, previewSlots);
             }
 
             if (issue && FormationPreview != null)
@@ -315,12 +339,51 @@ public class PlayerControlSystem : SystemBase
                 if (combatState.CurrentState != CombatState.State.TakingDamage)
                 {
                     //ProcessMovement(ref movementSpeedComponent, GetMovementInput(), isRunning);
-                    UpdateCameraPosition(translation.Value); 
+                    UpdateCameraPosition(translation.Value);
                 }
 
             }).Run();
         // Add the command buffer system
         _ecbSystem.AddJobHandleForProducer(Dependency);
+    }
+
+    private static PlayerFrameInput ReadInput()
+    {
+        var input = new PlayerFrameInput
+        {
+            MoveDirection = new Vector2(
+                                        (Input.GetKey(KeyCode.D) ? 1f : 0f) -
+                                        (Input.GetKey(KeyCode.A) ? 1f : 0f),
+                                        (Input.GetKey(KeyCode.W) ? 1f : 0f) -
+                                        (Input.GetKey(KeyCode.S) ? 1f : 0f)),
+            MouseScreenPosition = Input.mousePosition,
+            LeftMousePressed = Input.GetMouseButtonDown(0),
+            RightMousePressed = Input.GetMouseButtonDown(1),
+            LeftMouseHeld = Input.GetMouseButton(0),
+            RightMouseHeld = Input.GetMouseButton(1),
+            ShiftHeld = Input.GetKey(KeyCode.LeftShift),
+            OverviewPressed = Input.GetKeyDown(KeyCode.Tab),
+            MovePreviewHeld = Input.GetKey(KeyCode.Alpha5),
+            MovePreviewReleased = Input.GetKeyUp(KeyCode.Alpha5),
+            IssuedOrderIndex = -1
+        };
+
+        for (int index = 0; index < 9; index++)
+        {
+            var key = (KeyCode)((int)KeyCode.Alpha1 + index);
+            if (key == KeyCode.Alpha5 && input.MovePreviewHeld)
+                break;
+
+            bool issue = key == KeyCode.Alpha5 ? input.MovePreviewReleased : Input.GetKeyDown(key);
+
+            if (issue)
+            {
+                input.IssuedOrderIndex = index;
+                break;
+            }
+        }
+
+        return input;
     }
 
     private void Preview(float2 worldMousePosFloat, Translation commanderTranslation, int key, bool preview, bool issue, NativeList<float2> previewSlots)

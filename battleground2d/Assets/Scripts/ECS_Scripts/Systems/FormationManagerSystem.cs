@@ -392,7 +392,7 @@ public partial class FormationManagerSystem : SystemBase
                 }
 
 
-                formationGroup.FormationGroupStatus = FormationStatusEnum.Hold;
+                //formationGroup.FormationGroupStatus = FormationStatusEnum.Hold;
 
                 //if (formationGroup.FormationGroupStatus != FormationStatusEnum.Engaged)
                 //{
