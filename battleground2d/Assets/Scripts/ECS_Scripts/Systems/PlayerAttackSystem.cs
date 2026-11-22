@@ -253,11 +253,11 @@ public partial class PlayerAttackSystem : SystemBase
 
             alreadyHit.Dispose();
 
-            // Debug log hit count
-            if (hitCount > 0)
-            {
-                Debug.Log($"Attack hit {hitCount} targets");
-            }
+            //// Debug log hit count
+            //if (hitCount > 0)
+            //{
+            //    Debug.Log($"Attack hit {hitCount} targets");
+            //}
         }
 
 

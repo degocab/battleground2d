@@ -308,9 +308,19 @@ public partial class CommandAwarenessSystem : SystemBase
         awareness.Confidence = slices.Length > 0 ? confidenceSum / slices.Length : 0f;
         awareness.KnownSliceCount = slices.Length;
         awareness.FriendlyFormationCount = friendly;
-        awareness.EnemyFormationCount = enemy;
-        awareness.Pressure = ClassifyPressure(awareness.Control, awareness.Intensity, awareness.Momentum, ownedFormations, formations);
-        awareness.IntelVersion++;
+        awareness.EnemyFormationCount = enemy; // existing
+
+        if (awareness.Pressure != CommandPressureState.Broken)
+        {
+            awareness.Pressure = ClassifyPressure(
+                awareness.Control,
+                awareness.Intensity,
+                awareness.Momentum,
+                ownedFormations,
+                formations);
+        }
+
+        awareness.IntelVersion++; // existing
         awareness.LastUpdatedTime = now;
     }
 

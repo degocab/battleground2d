@@ -282,12 +282,12 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
             float distanceSq = math.distancesq(currentPosition, decisionState.ActiveDecision.TargetPosition);
             if (distanceSq < 1f)
             {
-                Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to reinforce {decisionState.ActiveDecision.RelatedFormation}.");
+                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to reinforce {decisionState.ActiveDecision.RelatedFormation}.");
 
 
                 OrderData findTargetOrder = OrderFactory.CreateFindTargetOrder();
                 formationOrders[decisionState.ActiveDecision.OrderedFormation] = findTargetOrder;
-                Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} issued find target order!");
+                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} issued find target order!");
                 ClearActiveDecision(ref decisionState, now);
             }
         }
@@ -388,7 +388,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
                 float distanceSq = math.distancesq(currentPosition, decisionState.ActiveDecision.TargetPosition);
                 if (distanceSq < 1f)
                 {
-                    Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to retreat position.");
+                    //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to retreat position.");
 
                     formationOrders[activeFormation.Formation] =
                         OrderFactory.CreateDefendOrder(new float3(currentPosition, 0));
@@ -456,7 +456,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
         //loop through ownde formations and check if any of them are struggling, if so, try to find a suitable helper formation to reinforce it
         bool retreat = IsInNeedOfRetreat(knownFormation, command.FactionType);
         if (retreat)
-            Debug.Log($"AI formation {knownFormation.Formation} is in need of retreat!");
+            //Debug.Log($"AI formation {knownFormation.Formation} is in need of retreat!");
 
         if (retreat && TryCreateRetreatDecision(command, knownFormation, ownedFormations, knownFormations, out decision))
             return true;
@@ -476,21 +476,12 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
     {
 
 
-        //if (formation.Faction != commandFaction)
-        //    return false;
+        if (formation.Faction != commandFaction || formation.AliveUnitCount <= 0 || formation.InitialUnitCount <= 0)
+            return false;
 
-        float remainingRatio = formation.InitialUnitCount > 0
-    ? (float)formation.AliveUnitCount / formation.InitialUnitCount
-    : 0f;
+        float remainingRatio = (float)formation.AliveUnitCount / formation.InitialUnitCount;
 
-        if (remainingRatio < .25f)
-            return true;
-
-        //if (formation.Confidence < MinimumConfidence)
-        //    return false;
-
-        return
-            formation.CaptainState == FormationCaptainState.Broken;
+        return remainingRatio < 0.25f && formation.CaptainControl <= -0.25f;
     }
 
     private static bool IsHolding(CommandKnownFormation formation, UnitType commandFaction)
@@ -542,11 +533,11 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
         }
 
 
-        Debug.Log(
-      $"AI knows formation " +
-      $"{strugglingFormation.Formation} is struggling. " +
-      $"State={strugglingFormation.CaptainState}, " +
-      $"confidence={strugglingFormation.Confidence}");
+      //  Debug.Log(
+      //$"AI knows formation " +
+      //$"{strugglingFormation.Formation} is struggling. " +
+      //$"State={strugglingFormation.CaptainState}, " +
+      //$"confidence={strugglingFormation.Confidence}");
 
 
         float2 strugglingPosition = GetKnownPosition(strugglingFormation);

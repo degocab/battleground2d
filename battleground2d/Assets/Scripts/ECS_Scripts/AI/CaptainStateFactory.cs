@@ -18,10 +18,13 @@
         bool isAboutToBreak = initialUnitCount > 0 &&
     (float)aliveUnits / initialUnitCount <= 0.15f;
 
-        if (isAboutToBreak)
-            {
-                return FormationCaptainState.Broken;
-            }
+        if (aliveUnits <= 0)
+            return FormationCaptainState.Broken;
+
+        if (isAboutToBreak && control <= -0.25f)
+            return FormationCaptainState.Broken;
+
+        // Existing Collapsing check follows.
 
         //if (morale <= 0.15f)
         //{
