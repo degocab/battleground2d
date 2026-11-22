@@ -139,6 +139,10 @@ public class EntitySpawner : MonoBehaviour
             FactionType = UnitType.Ally,
             CommandID = 0 // Left
         });
+        _entityManager.AddComponentData(commanderEntity, new ObjectiveComponent
+        {
+            Type = ObjectiveType.DefeatOpposition
+        });
         _entityManager.AddComponentData(commanderEntity, new CommandPerception
         {
             IntelVersion = 0,
@@ -188,9 +192,12 @@ public class EntitySpawner : MonoBehaviour
             FactionType = UnitType.Enemy,
             CommandID = commandId,
             CommandOrder = OrderType.Defend,
-            AdvanceOrderApplied = false
+            CommandOrderApplied = false
         });
-
+        _entityManager.AddComponentData(commanderEntity, new ObjectiveComponent
+        {
+            Type = ObjectiveType.DefeatOpposition
+        });
         _entityManager.AddComponentData(commanderEntity, new CommandPerception
         {
             IntelVersion = 0,
@@ -218,7 +225,7 @@ public class EntitySpawner : MonoBehaviour
                     var position2D = new float2(x, rowY);
                     var defendOrder = OrderFactory.CreateDefendOrder(new float3(position2D, 0f));
 
-                //    var moveOrder = OrderFactory.CreateMoveDirectionalRangeOrder(
+                //    var moveOrder = OrderFactory.CreateOrderWithType(
                 //OrderType.MoveDirectionalRange,
                 //enemyMoveRange,
                 //Direction.Down);

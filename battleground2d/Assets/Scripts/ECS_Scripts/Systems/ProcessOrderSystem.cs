@@ -147,12 +147,8 @@ ComponentType.Exclude<CommanderComponent>());
                     case OrderType.Charge:
                         break;
                     case OrderType.MoveDirectionalRange:
-                        if (order.InitialOrder)
-                        {
-                            float2 direction = CombatUtils.GetDirectionVector(order.FormationDirectionToMove);
-                            formationGroup.AnchorPosition += direction * (order.MoveRange * 0.25f);
-                            order.InitialOrder = false;
-                        }
+                        //float2 direction = CombatUtils.GetDirectionVector(order.FormationDirectionToMove);
+                        //formationGroup.AnchorPosition += direction * (order.MoveRange * 0.25f);
                         break;
                     case OrderType.Attack:
 
@@ -457,7 +453,8 @@ public enum OrderType : byte
     Attack,
     Defend
     , Follow
-    , MoveDirectionalRange
+    , MoveDirectionalRange,
+    Retreat
 }
 
 public struct FormationOrderIntent : IComponentData

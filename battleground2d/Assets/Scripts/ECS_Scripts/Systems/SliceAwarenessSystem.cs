@@ -229,7 +229,11 @@ public struct CommandComponent : IComponentData
     public OrderType CommandOrder;
 
     public double NextEvaluationTime;
-    public bool AdvanceOrderApplied;
+    public bool CommandOrderApplied;
+
+    public float2? CommandTargetPosition;
+
+    public Direction DirectionToMove;
 }
 public struct OwnedFormationGroup : IBufferElementData
 {

@@ -143,7 +143,7 @@ public class PlayerControlSystem : SystemBase
                 // Calculate dot product to get angle between movement and aim
                 float dotProduct = math.dot(moveDirection, aimDirection);
 
-                // Apply speed multipliers based on direction
+                //Apply speed multipliers based on direction
                 float speedMultiplier = 1.0f;
 
                 if (dotProduct > 0.8f)
@@ -434,7 +434,7 @@ math.max(1, groupCount), Allocator.Temp);
              .ForEach((Entity entity, int entityInQueryIndex,
              ref FormationGroupComponent formationGroup, ref OrderData order) =>
              {
-                 if (orderCopy.CurrentOrder == OrderType.MoveTo && entity != selectedFormation)
+                 if (entity != selectedFormation)
                      return;
                  // Then update command data
                  var plannedOrder = orderCopy;
@@ -449,7 +449,20 @@ math.max(1, groupCount), Allocator.Temp);
                  }
 
                  if (issue)
+                 {
+                     if (plannedOrder.CurrentOrder == OrderType.MoveDirectionalRange)
+                     {
+                         float2 direction = CombatUtils.GetDirectionVector(
+                             plannedOrder.FormationDirectionToMove);
+
+                         formationGroup.AnchorPosition +=
+                             direction * (plannedOrder.MoveRange * 0.25f);
+
+                         plannedOrder.InitialOrder = false;
+                     }
+
                      order = plannedOrder;
+                 }
 
              }).WithoutBurst().Run();
 
@@ -623,7 +636,7 @@ math.max(1, 90), Allocator.Temp);
                 break;
 
             case 2: // MarchForward - 3
-                order = OrderFactory.CreateMoveDirectionalRangeOrder(OrderType.MoveDirectionalRange,  10f, EntitySpawner.Direction.Right);
+                order = OrderFactory.CreateOrderWithType(order, OrderType.MoveDirectionalRange,  10f, EntitySpawner.Direction.Right);
                 break;
 
             case 3: // Defend - 4

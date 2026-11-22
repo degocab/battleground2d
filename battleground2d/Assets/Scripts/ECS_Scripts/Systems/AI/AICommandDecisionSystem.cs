@@ -60,33 +60,97 @@ public partial class AICommandDecisionSystem : SystemBase
                 in DynamicBuffer<OwnedFormationGroup> ownedFormations,
                 in DynamicBuffer<CommandKnownFormation> knownFormations) =>
             {
-
-
-                //Get AI Commander decisions to apply before anything
-                if (command.CommandOrder == OrderType.Defend)//TODO: remove, only for testing
-                    return;
-
-                if (command.CommandOrder == OrderType.MoveDirectionalRange && !command.AdvanceOrderApplied)
+                if (!command.CommandOrderApplied)
                 {
-                    var advanceOrder = OrderFactory.CreateMoveDirectionalRangeOrder(
-                        OrderType.MoveDirectionalRange,
-                        50f,
-                        EntitySpawner.Direction.Down);
-
-                    for (int i = 0; i < ownedFormations.Length; i++)
+                    //if (command.CommandOrder == OrderType.MoveDirectionalRange)
+                    //{
+                    float moveRange = 3f;
+                    bool issuedAnyOrder = false;
+                    for (int i = 0; i < knownFormations.Length; i++)
                     {
-                        Entity formation = ownedFormations[i].Value;
+                        CommandKnownFormation knownFormation = knownFormations[i];
+                        Entity knownFormationEntity = knownFormations[i].Formation;
+                        bool isOwned = AICommandDecisionSystem.OwnsFormation(knownFormation.Formation, ownedFormations);
 
-                        if (formationOrders.HasComponent(formation))
+                        if (!isOwned)
+                            continue;
+                        if (formationOrders.HasComponent(knownFormationEntity))
                         {
-                            formationOrders[formation] = advanceOrder;
-                            //Debug.Log($"Command {command.CommandID}: {formation} -> {advanceOrder.CurrentOrder}");
+
+                            var formationOrder = formationOrders[knownFormationEntity];
+                            OrderData newOrder = default;
+                            switch (command.CommandOrder)
+                            {
+                                case OrderType.Idle:
+                                    continue;
+                                case OrderType.FindTarget:
+                                    continue;
+                                case OrderType.MoveTo:
+                                    continue;
+                                case OrderType.March:
+                                    continue;
+                                case OrderType.Charge:
+                                    continue;
+                                case OrderType.Attack:
+                                    continue;
+                                case OrderType.Defend:
+                                    continue;
+                                case OrderType.Follow:
+                                    continue;
+                                case OrderType.MoveDirectionalRange:
+                                    if (!formationGroups.HasComponent(knownFormationEntity))
+                                        continue;
+
+                                    var formationGroup = formationGroups[knownFormationEntity];
+                                    float2 direction = CombatUtils.GetDirectionVector(command.DirectionToMove);
+
+                                    formationGroup.AnchorPosition += direction * (moveRange * 0.25f);
+                                    formationGroups[knownFormationEntity] = formationGroup;
+
+                                    newOrder = OrderFactory.CreateOrderWithType(
+                                        formationOrder,
+                                        OrderType.MoveDirectionalRange,
+                                        moveRange,
+                                        command.DirectionToMove);
+                                    break;
+                                case OrderType.Retreat:
+                                    if (!formationGroups.HasComponent(knownFormationEntity))
+                                        continue;
+                                    formationGroup = formationGroups[knownFormationEntity];
+                                    float2 retreatPos = formationGroup.AnchorPosition + new float2(0, formationGroup.UnitType  == UnitType.Ally ? -10f : 10f); //TODO: make retreat direction configurable
+                                    newOrder = OrderFactory.CreateOrderWithType(
+                                        formationOrder,
+                                        OrderType.MoveTo,
+                                        3f,
+                                        command.DirectionToMove,
+                                        targetPosition: retreatPos,
+                                        targetEntity: Entity.Null);
+                                    break;
+                                default:
+                                    continue;
+                            }
+
+                            formationOrders[knownFormationEntity] = newOrder;
+                            issuedAnyOrder = true;
+
                         }
                     }
 
-                    command.AdvanceOrderApplied = true;
-                    return;
+                    command.CommandOrderApplied = issuedAnyOrder;
+
+                    if (issuedAnyOrder)
+                    {
+                        if (command.CommandOrder == OrderType.Retreat)
+                            decisions.Clear();
+
+                        return;
+                    }
+
                 }
+
+                // Keep following the retreat destinations already issued.
+                if (command.CommandOrder == OrderType.Retreat)
+                    return;
 
                 for (int i = decisions.Length - 1; i >= 0; i--)
                 {
@@ -125,7 +189,7 @@ public partial class AICommandDecisionSystem : SystemBase
 
                     var knownFormation = knownFormations[i];
 
-                    // Check if the known formation is owned by this command
+                    // Check if the known knownFormationEntity is owned by this command
                     if (knownFormation.Faction != command.FactionType)
                         continue;
 
@@ -133,7 +197,7 @@ public partial class AICommandDecisionSystem : SystemBase
                     if (OwnsFormation(formationEntity, ownedFormations) && formationGroups.HasComponent(formationEntity))
                     {
                         var group = formationGroups[formationEntity];
-                        //should a formation hold its formation shape
+                        //should a knownFormationEntity hold its knownFormationEntity shape
                         bool shouldHold = ShouldHoldFormation(knownFormation);
 
                         if (group.HoldFormation != shouldHold)
@@ -173,7 +237,7 @@ public partial class AICommandDecisionSystem : SystemBase
             .Run();
     }
 
-    private bool OwnsFormation(Entity formationEntity, DynamicBuffer<OwnedFormationGroup> ownedFormations)
+    public static bool OwnsFormation(Entity formationEntity, DynamicBuffer<OwnedFormationGroup> ownedFormations)
     {
         for (int i = 0; i < ownedFormations.Length; i++)
         {
@@ -220,7 +284,7 @@ public partial class AICommandDecisionSystem : SystemBase
         {
             //Debug.Log(
             //    $"AI issued {decisionState.PendingDecision.Type} " +
-            //    $"to formation " +
+            //    $"to knownFormationEntity " +
             //    $"{decisionState.PendingDecision.OrderedFormation}.");
             decisionState.HasActiveDecision = true;
             decisionState.ActiveDecision = decisionState.PendingDecision;
@@ -265,7 +329,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 if (TryGetKnownFormation(decisionState.ActiveDecision.OrderedFormation, knownFormations, out CommandKnownFormation activeFormation2))
                 {
                     OrderData defendOrder = OrderFactory.CreateDefendOrder(new float3(GetKnownPosition(activeFormation2), 0));
@@ -282,12 +346,12 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
             float distanceSq = math.distancesq(currentPosition, decisionState.ActiveDecision.TargetPosition);
             if (distanceSq < 1f)
             {
-                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to reinforce {decisionState.ActiveDecision.RelatedFormation}.");
+                //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} has arrived to reinforce {decisionState.ActiveDecision.RelatedFormation}.");
 
 
                 OrderData findTargetOrder = OrderFactory.CreateFindTargetOrder();
                 formationOrders[decisionState.ActiveDecision.OrderedFormation] = findTargetOrder;
-                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} issued find target order!");
+                //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} issued find target order!");
                 ClearActiveDecision(ref decisionState, now);
             }
         }
@@ -315,7 +379,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 ClearActiveDecision(ref decisionState, now);
                 return;
             }
@@ -373,7 +437,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
             if (now >= decisionState.DecisionTimeOut)
             {
-                //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
+                //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} acive decision resets!");
                 ClearActiveDecision(ref decisionState, now);
                 return;
             }
@@ -388,7 +452,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
                 float distanceSq = math.distancesq(currentPosition, decisionState.ActiveDecision.TargetPosition);
                 if (distanceSq < 1f)
                 {
-                    //Debug.Log($"AI formation {decisionState.ActiveDecision.OrderedFormation} has arrived to retreat position.");
+                    //Debug.Log($"AI knownFormationEntity {decisionState.ActiveDecision.OrderedFormation} has arrived to retreat position.");
 
                     formationOrders[activeFormation.Formation] =
                         OrderFactory.CreateDefendOrder(new float3(currentPosition, 0));
@@ -453,10 +517,10 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
     /// <returns></returns>
     private static bool TryCreateDecision(CommandComponent command, CommandKnownFormation knownFormation, DynamicBuffer<OwnedFormationGroup> ownedFormations, DynamicBuffer<CommandKnownFormation> knownFormations, ref DynamicBuffer<AICommandDecisionState> decisions, out AICommandDecision decision)
     {
-        //loop through ownde formations and check if any of them are struggling, if so, try to find a suitable helper formation to reinforce it
+        //loop through ownde formations and check if any of them are struggling, if so, try to find a suitable helper knownFormationEntity to reinforce it
         bool retreat = IsInNeedOfRetreat(knownFormation, command.FactionType);
-        if (retreat)
-            //Debug.Log($"AI formation {knownFormation.Formation} is in need of retreat!");
+        //if (retreat)
+            //Debug.Log($"AI knownFormationEntity {knownFormationEntity.Formation} is in need of retreat!");
 
         if (retreat && TryCreateRetreatDecision(command, knownFormation, ownedFormations, knownFormations, out decision))
             return true;
@@ -491,7 +555,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
     private static bool IsAbleToAttack(CommandKnownFormation formation, UnitType commandFaction)
     {
-        //if formation is not struggling and has more than 50% of its units alive, it can charge
+        //if knownFormationEntity is not struggling and has more than 50% of its units alive, it can charge
         if (formation.Faction != commandFaction)
             return false;
 
@@ -528,13 +592,13 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
                  state.ActiveDecision.Type == AICommandDecisionType.Reinforce &&
                  state.ActiveDecision.RelatedFormation == strugglingFormation.Formation))
             {
-                return false; // This formation already has help assigned.
+                return false; // This knownFormationEntity already has help assigned.
             }
         }
 
 
       //  Debug.Log(
-      //$"AI knows formation " +
+      //$"AI knows knownFormationEntity " +
       //$"{strugglingFormation.Formation} is struggling. " +
       //$"State={strugglingFormation.CaptainState}, " +
       //$"confidence={strugglingFormation.Confidence}");
@@ -596,7 +660,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
                     foundSuitableHelper = true;
                 }
 
-                // there should be only one known formation for this entity.
+                // there should be only one known knownFormationEntity for this entity.
                 break;
             }
 
@@ -622,7 +686,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
         // a complete decision yet.
 
 
-        //find struggling formatoin bounds closest to helper formation position
+        //find struggling formatoin bounds closest to helper knownFormationEntity position
         //float2 strugglingTargetPosition = GetReinforcementPosition(strugglingFormation, selectedHelper);
 
 
@@ -714,7 +778,7 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
 
         //If target found:
         //Create Attack decision:
-        //OrderedFormation = our formation
+        //OrderedFormation = our knownFormationEntity
         //TargetFormation = chosen enemy
         //TargetPosition = enemy's last-known position
 
@@ -762,13 +826,13 @@ $"AI cancelled {decisionState.PendingDecision.Type}.");
     {
         float2 helperCenter = GetKnownPosition(helper);
 
-        // Closest point inside/on the struggling formation's bounds.
+        // Closest point inside/on the struggling knownFormationEntity's bounds.
         float2 closestPoint = math.clamp(
             helperCenter,
             struggling.BoundsMin,
             struggling.BoundsMax);
 
-        // Keep the helper outside instead of overlapping the formation.
+        // Keep the helper outside instead of overlapping the knownFormationEntity.
         float2 strugglingCenter = GetKnownPosition(struggling);
 
         float2 centerDirection = math.normalizesafe(
@@ -956,14 +1020,14 @@ public struct AICommandDecision
 {
     public AICommandDecisionType Type;
 
-    //formation that is receiving the order
+    //knownFormationEntity that is receiving the order
     public Entity OrderedFormation;
 
-    //formation that needs help
+    //knownFormationEntity that needs help
     public Entity RelatedFormation;
 
     /// <summary>
-    /// Last knowm location of strugglinf formation
+    /// Last knowm location of strugglinf knownFormationEntity
     /// </summary>
     public float2 TargetPosition;
 }
@@ -1001,11 +1065,6 @@ public partial class AIArmyCommanderSystem : SystemBase
     // Run the scripted Left / Right sequence here.
     protected override void OnUpdate()
     {
-
-        //_entityManager.AddBuffer<OwnedFormationGroup>(commanderEntity);
-        //AddCommandAwarenessComponents(commanderEntity);
-
-        //increment last command time by delta time
         lastCommandTime += Time.DeltaTime;
         double now = Time.ElapsedTime;
 
@@ -1030,72 +1089,84 @@ public partial class AIArmyCommanderSystem : SystemBase
         ComponentDataFromEntity<FormationGroupComponent> formationGroups =
 GetComponentDataFromEntity<FormationGroupComponent>(true);
 
-        //get commands (left and right by id) in entities.foreach and decide what to do based on time for first test
-        bool leftIsEngaged = false;
         Entities
             .WithName("AIArmyCommanderSystem")
             .WithAll<CommandComponent>()
             .WithNone<PlayerInputComponent>()
             .WithReadOnly(formationGroups)
-            .ForEach((ref CommandComponent commandComponent, in DynamicBuffer<OwnedFormationGroup> ownedFormationGroups) =>
+            .ForEach((ref CommandComponent commandComponent, in DynamicBuffer<OwnedFormationGroup> ownedFormationGroups, in DynamicBuffer<CommandKnownFormation> knownFormations, in ObjectiveComponent objectiveComponent, in CommandAwareness commandAwareness) =>
         {
-            bool isLeftCommand = false;
-            //if id = 0 then left else 1 is right
-            if (commandComponent.CommandID == 0)
-                isLeftCommand = true;
-            else { isLeftCommand = false; }
+            //check if known formatoins are engaged
+            if (ownedFormationGroups.Length == 0 || knownFormations.Length == 0)
+                return;
 
-            //left command marches after 5 seconds
-            if (isLeftCommand)
+            bool hasEngagedFormation = false;
+            for (int i = 0; i < knownFormations.Length; i++)
             {
-                //after 5 seconds
-                if (lastCommandTime > 5f && !leftCommandInitDecision)
+                var knownFormation = knownFormations[i];
+                if (knownFormation.Faction != commandComponent.FactionType || knownFormation.Formation == Entity.Null)
+                    continue;
+
+                bool isOwned = AICommandDecisionSystem.OwnsFormation(knownFormation.Formation, ownedFormationGroups);
+
+                if (!isOwned)
+                    continue;
+
+                if (knownFormation.Status == FormationStatusEnum.Engaged)
                 {
-                    commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
-                    leftCommandInitDecision = true;
-                }
-
-                for (int i = 0; i < ownedFormationGroups.Length; i++)
-                {
-                    var group = ownedFormationGroups[i];
-
-                    if (group.Value != Entity.Null && formationGroups.HasComponent(group.Value))
-                    {
-                        var formationGroup = formationGroups[group.Value];
-                        if (formationGroup.FormationGroupStatus == FormationStatusEnum.Engaged)
-                        {
-                            leftIsEngaged = true;
-                            if (double.IsPositiveInfinity(rightAdvanceAt))
-                                rightAdvanceAt = now + 2.0;
-                            break;
-                        }
-                    }
-                }
-
-            }
-            else //right command
-            {
-                //check for engaged formations
-                //right command marches after first command engages
-                if (!rightCommandInitDecision)
-                {
-
-                    //if (lastCommandTime > 10f)
-                    //{
-                    //    commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
-                    //    rightCommandInitDecision = true;
-                    //}
-                    if (leftIsEngaged && lastCommandTime > rightAdvanceAt)
-                    {
-                        commandComponent.CommandOrder = OrderType.MoveDirectionalRange;
-                        rightCommandInitDecision = true;
-                    }
-
+                    hasEngagedFormation = true;
+                    break;
                 }
             }
+            if (objectiveComponent.Type != ObjectiveType.DefeatOpposition)
+                return;
+
+            OrderType? nextOrder = null;
+            float2? newDestination = null;
+
+            switch (commandAwareness.Pressure)
+            {
+                case CommandPressureState.Stable:
+                case CommandPressureState.Pressured:
+                    if (hasEngagedFormation)
+                        break;
+                    nextOrder = OrderType.MoveDirectionalRange;
+                    commandComponent.DirectionToMove = Direction.Down; //TODO figure out which way to send 
+                    break;
+                case CommandPressureState.Collapsing:
+                case CommandPressureState.Broken:
+                    nextOrder = OrderType.Retreat;
+                    break;
+                case CommandPressureState.Unknown:
+                default:
+                    break;
+            }
+
+            //do nothing if no new order as been assigned
+            if (!nextOrder.HasValue)
+                return;
 
 
+            bool orderChanged = commandComponent.CommandOrder != nextOrder.Value;
+            bool destinationChanged = newDestination.HasValue && !commandComponent.CommandTargetPosition.Equals(newDestination.Value);
+
+            if (orderChanged || destinationChanged)
+            {
+                commandComponent.CommandOrder = nextOrder.Value;
+                if (newDestination.HasValue)
+                    commandComponent.CommandTargetPosition = newDestination;
+                commandComponent.CommandOrderApplied = false;
+            }
 
         }).WithoutBurst().Run();
     }
+}
+
+public struct ObjectiveComponent : IComponentData
+{
+    public ObjectiveType Type;
+}
+public enum ObjectiveType : byte
+{
+    DefeatOpposition
 }

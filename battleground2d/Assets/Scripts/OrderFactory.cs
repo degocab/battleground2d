@@ -95,14 +95,26 @@ public static class OrderFactory
         };
     }
     // Generic method for any command type
-    public static OrderData CreateMoveDirectionalRangeOrder(OrderType orderType, float range, EntitySpawner.Direction direction)
+    public static OrderData CreateOrderWithType(
+        OrderData order,
+        OrderType orderType,
+        float moveRange,
+        EntitySpawner.Direction direction,
+        float2? targetPosition = null,
+        Entity? targetEntity = null)
     {
-        return new OrderData
-        {
-            CurrentOrder = orderType,
-            MoveRange = range,
-            FormationDirectionToMove = direction,
-            InitialOrder = true
-        };
+        order.CurrentOrder = orderType;
+        order.MoveRange = moveRange;
+        order.FormationDirectionToMove = direction;
+
+        if (targetPosition.HasValue)
+            order.TargetPosition = targetPosition.Value;
+
+        if (targetEntity.HasValue)
+            order.TargetEntity = targetEntity.Value;
+
+        order.InitialOrder = true;
+
+        return order;
     }
 }
