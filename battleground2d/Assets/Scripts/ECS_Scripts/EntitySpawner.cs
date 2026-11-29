@@ -47,6 +47,7 @@ public class EntitySpawner : MonoBehaviour
 
     private UnitFactory unitFactory;
 
+    private float nextOutcomeCheckTime;
 
     // Update is called once per frame
     // Now you can use this anywhere!
@@ -91,7 +92,15 @@ public class EntitySpawner : MonoBehaviour
 
     private void Update()
     {
-        if (hasSpawnedUnits) return; 
+        if (hasSpawnedUnits)
+        {
+            if (Time.time >= nextOutcomeCheckTime)
+            {
+                nextOutcomeCheckTime = Time.time + 1f;
+                CheckBattleOutcome();
+            }
+            return;
+        }
 
         _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
 
@@ -105,7 +114,7 @@ public class EntitySpawner : MonoBehaviour
                 // --- ALLIES ---
                 // Add more rows here whenever you want (e.g., new[] {0f, -8f, -16f})
                 float[] allyRowsY = { -3f/*, -5f */};
-                Entity playerCommander = unitFactory.SpawnCommander(UnitType.Ally, new float2(14, 0), 100000f, true);
+                Entity playerCommander = unitFactory.SpawnCommander(UnitType.Ally, new float2(14, 0), 100f, true);
                 _entityManager.AddComponent<PlayerInputComponent>(playerCommander);
                 SpawnAllyPhalanxRows(unitFactory, playerCommander, entitiesToSpawn, allyRowsY);
 
@@ -130,10 +139,44 @@ public class EntitySpawner : MonoBehaviour
 
     }
 
+    private void CheckBattleOutcome()
+    {
+        //check if gamestate is still Playing
+        if (!_entityManager.TryGetSingleton<GameStateComponent>(out var gameState) ||
+            gameState.CurrentState != GameState.Playing)
+            return;
+
+        var aliveAlliesQuery = _entityManager.CreateEntityQuery(
+            ComponentType.ReadOnly<Unit>(),
+            ComponentType.ReadOnly<AllyTag>(),
+            ComponentType.Exclude<DeadTagComponent>());
+
+        int aliveAllies = aliveAlliesQuery.CalculateEntityCount();
+        aliveAlliesQuery.Dispose();
+
+        if (aliveAllies == 0)
+            UpdateGameState(GameState.GameOver, "Defeat! All ally units have been defeated.");
+    }
+
+    private void UpdateGameState(GameState gameOver, string GameStateMessage)
+    {
+        Debug.Log(GameStateMessage);
+
+        var query = _entityManager.CreateEntityQuery(
+            ComponentType.ReadWrite<GameStateComponent>());
+
+        Entity gameStateEntity = query.GetSingletonEntity();
+        var state = _entityManager.GetComponentData<GameStateComponent>(gameStateEntity);
+        query.Dispose();
+
+        state.CurrentState = gameOver;
+        _entityManager.SetComponentData(gameStateEntity, state);
+    }
+
     private void SpawnAllyPhalanxRows(UnitFactory factory, Entity commanderEntity, int unitsPerFormation, float[] rowsY)
     {
         // X positions for ally phalanx columns
-        float[] allyXs = { -12f, -6f, 0f, 6f, 12f, 18f, 24f, 30f };
+        float[] allyXs = { /*-12f, -6f, */0f, 6f, 12f/*, 18f, 24f, 30f */};
         _entityManager.AddComponentData(commanderEntity, new CommandComponent
         {
             FactionType = UnitType.Ally,

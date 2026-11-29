@@ -164,42 +164,6 @@ PHASE 3 — BATTLE LOOP & GLOBAL FRONTLINE (UPDATED)
 [ ] Minimal HUD: local slice strip + pressure state text/icons (readable while fighting)
 [ ] AFK test: battle evolves meaningfully without player input
 [ ] Run-the-line test: moving across battlefield shows continuous, coherent combat
-========================
-DECOUPLING PASS — OWNERSHIP + PIPELINES
-========================
-
-[ ] Audit `.Complete()` usage
-    [ ] List every `Dependency.Complete()` / `.Complete()` in runtime systems (ignore debug/setup)
-    [ ] Replace each with proper system ordering, ECB usage, or gather/apply job split
-
-[ ] Define authoritative owners / pipelines (single-writer rule)
-    [ ] Combat pipeline owns `CombatState.CurrentState` (only the state machine writes it)
-    [ ] Damage pipeline owns `Health` and `Death/DiedTag`
-    [ ] Motion / Physics pipeline owns `Translation`
-    [ ] Slice pipeline owns `SliceState`
-    [ ] Formation pipeline owns formation structural state (slots, cohesion, group state)
-
-[ ] Ban cross-pipeline writes
-    [ ] Player / AI / Formation systems do NOT write `Translation`
-    [ ] Damage / Attack systems do NOT write `CombatState.CurrentState`
-    [ ] Non-slice systems do NOT write `SliceState`
-    [ ] Non-formation systems do NOT write formation structural state
-
-[ ] Replace cross-system state writes with intents / events
-    [ ] Add `MoveIntent` / `DesiredVelocity` (gameplay → physics)
-    [ ] Add `DamageEvent` or `DamageReaction (timer)` (damage → combat state machine)
-    [ ] Add `CombatIntent` (attack / block / defend) (control / AI → combat state machine)
-    [ ] Ensure events are consumed and cleared by the owning resolve system
-
-[ ] Physics “feel” confirmation
-    [ ] Keep collision correction inside Motion / Physics pipeline (immediate translation correction allowed)
-    [ ] Confirm no late gameplay systems assume post-collision positions unless explicitly ordered
-
-[ ] Phase boundaries and ordering
-    [ ] Document per-frame order:
-        Input / Orders → Targeting → Combat → Damage / Death → Motion / Collision → Animation
-    [ ] Enforce ordering via `[UpdateBefore]`, `[UpdateAfter]`, or custom system groups
-
 
 ========================
 PHASE 4 — CO-OP & MESSAGING
